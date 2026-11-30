@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d14">
+<title>Світло — керування LED-стрічкою</title>
+<style>
+:root{--bg:#0b0d14;--card:#151826;--card2:#1d2133;--tx:#f2f4fb;--mut:#8b91a8;--acc:#7c5cff;--ok:#3ddc97;--bad:#ff5d73;--c:#ff3b6b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 0}
+button{font:inherit;color:inherit;border:0;background:var(--card2);border-radius:14px;padding:12px 14px;cursor:pointer}
+button:active{transform:scale(.97)}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 18px 6px}
+h1{font-size:20px;margin:0;letter-spacing:.2px}
+.chip{font-size:12px;padding:6px 10px;border-radius:99px;background:var(--card2);color:var(--mut);display:flex;gap:6px;align-items:center}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--mut)}
+.chip.on i{background:var(--ok)}.chip.demo i{background:#ffb84d}
+.power{width:46px;height:46px;border-radius:50%;padding:0;display:grid;place-items:center;font-size:20px;background:var(--card2)}
+.power.on{background:var(--c);box-shadow:0 0 24px var(--c)}
+#strip{margin:8px 18px 4px;display:grid;grid-template-columns:repeat(24,1fr);gap:4px;height:22px}
+#strip b{border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c);opacity:.95;transition:background .15s}
+#strip.off b{background:#262a3d;box-shadow:none}
+#strip.fx b{animation:hue 3s linear infinite;animation-delay:calc(var(--i)*-.12s)}
+@keyframes hue{0%{background:#ff3b3b;box-shadow:0 0 10px #ff3b3b}20%{background:#ffd23b;box-shadow:0 0 10px #ffd23b}40%{background:#3bff7a;box-shadow:0 0 10px #3bff7a}60%{background:#3bd0ff;box-shadow:0 0 10px #3bd0ff}80%{background:#9a3bff;box-shadow:0 0 10px #9a3bff}100%{background:#ff3b3b;box-shadow:0 0 10px #ff3b3b}}
+main{flex:1;overflow-y:auto;padding:8px 18px 100px;-webkit-overflow-scrolling:touch}
+.tab{display:none}.tab.act{display:block}
+.card{background:var(--card);border-radius:22px;padding:16px;margin-bottom:14px}
+.lbl{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin-bottom:8px}
+#wheelWrap{display:grid;place-items:center;padding:6px 0 10px}
+canvas{touch-action:none;border-radius:50%;max-width:100%}
+input[type=range]{width:100%;-webkit-appearance:none;height:30px;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:10px;border-radius:99px;background:var(--tr,#2a2f45)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:#fff;margin-top:-9px;box-shadow:0 2px 8px #0008}
+input[type=range]::-moz-range-track{height:10px;border-radius:99px;background:var(--tr,#2a2f45)}
+input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;background:#fff;border:0}
+.sw{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.sw button{aspect-ratio:1;padding:0;border-radius:50%;border:2px solid #ffffff22}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.grid button{padding:12px 0;font-weight:600}
+.grid button.sel{background:var(--acc)}
+.fxnav{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.fxnav .n{flex:1;text-align:center;font-size:30px;font-weight:700}
+.fxnav .n small{display:block;font-size:12px;color:var(--mut);font-weight:400}
+.fav{display:flex;align-items:center;gap:12px;background:var(--card2);border-radius:16px;padding:10px 12px;margin-bottom:8px}
+.fav .dot{width:34px;height:34px;border-radius:50%;flex:none}
+.fav .t{flex:1;font-size:14px}.fav button{padding:8px 10px;background:#0003}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#10121cf2;backdrop-filter:blur(14px);padding:8px 8px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #ffffff10}
+nav button{flex:1;background:none;font-size:11px;color:var(--mut);display:flex;flex-direction:column;gap:3px;align-items:center;padding:6px}
+nav button span{font-size:20px}
+nav button.act{color:var(--tx)}nav button.act span{filter:drop-shadow(0 0 8px var(--acc))}
+.pf{display:grid;gap:8px;margin:10px 0}
+.pf button{text-align:left}
+select,input[type=text]{width:100%;background:var(--card2);color:var(--tx);border:0;border-radius:12px;padding:12px;font:inherit}
+#log{font:11px ui-monospace,Menlo,monospace;color:var(--mut);background:#0008;border-radius:12px;padding:10px;height:130px;overflow:auto;white-space:pre-wrap}
+.note{font-size:12.5px;color:var(--mut);line-height:1.45;margin:6px 0 0}
+.big{width:100%;background:var(--acc);font-weight:600;padding:15px}
+.ok{background:var(--ok)!important;color:#05140d;font-weight:600}
+#toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:#222741;padding:10px 16px;border-radius:99px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;z-index:9}
+#toast.s{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Світло</h1><div class="chip" id="chip" onclick="go('link')"><i></i><span id="chipT">Не підключено</span></div></div>
+  <button class="power" id="pw" aria-label="Живлення">⏻</button>
+</header>
+<div id="strip"></div>
+
+<main>
+<section class="tab act" id="t-color">
+  <div class="card">
+    <div id="wheelWrap"><canvas id="wheel" width="560" height="560" style="width:min(78vw,300px);height:min(78vw,300px)"></canvas></div>
+    <div class="lbl"><span>Яскравість</span><span id="bv">100%</span></div>
+    <input type="range" id="br" min="1" max="100" value="100">
+  </div>
+  <div class="card">
+    <div class="lbl"><span>Швидкі кольори</span></div>
+    <div class="sw" id="sw"></div>
+    <div class="row" style="margin-top:12px">
+      <button id="warm">☀️ Теплий білий</button><button id="cool">❄️ Холодний білий</button>
+    </div>
+  </div>
+  <button class="big" id="saveFav" style="background:var(--card2)">★ Зберегти в обране</button>
+</section>
+
+<section class="tab" id="t-fx">
+  <div class="card">
+    <div class="fxnav"><button id="fxp">◀</button><div class="n"><span id="fxn">1</span><small>номер ефекту</small></div><button id="fxx">▶</button></div>
+    <div class="lbl"><span>Швидкість</span><span id="sv">50%</span></div>
+    <input type="range" id="sp" min="1" max="100" value="50">
+    <p class="note">Назви ефектів контролер не повідомляє — тому номери. Знайшли гарний — додайте ★ в обране.</p>
+  </div>
+  <div class="card"><div class="grid" id="fxg"></div></div>
+  <div class="row"><button id="fxStatic">Повернути статичний колір</button><button id="saveFx">★ В обране</button></div>
+</section>
+
+<section class="tab" id="t-fav">
+  <div class="card"><div id="favs"></div><p class="note" id="favEmpty">Тут будуть ваші збережені кольори й ефекти.</p></div>
+</section>
+
+<section class="tab" id="t-link">
+  <div class="card">
+    <div class="lbl"><span>Підключення</span><span id="devName">—</span></div>
+    <button class="big" id="conn">Підключити GATT--DEMO</button>
+    <button id="connAll" style="width:100%;margin-top:8px">Показати всі пристрої</button>
+    <p class="note" id="connNote">Потрібен браузер Bluefy на iPhone (Safari Bluetooth не підтримує). Без підключення застосунок працює в демо-режимі.</p>
+    <p class="note" style="margin-top:12px">Якщо стрічка підключається, але каналів запису 0 — вкажіть UUID її сервісу (4 символи, як FFE0, або повний):</p>
+    <input type="text" id="custUuid" placeholder="UUID сервісу (необов'язково)" style="margin-top:6px">
+  </div>
+  <div class="card" id="diag" style="display:none">
+    <div class="lbl"><span>Налаштування протоколу</span><span id="profNow">не обрано</span></div>
+    <p class="note" style="margin:0 0 8px">Контролер без документації, тому протокол підбираємо тестом. Оберіть канал запису й пробуйте профілі: коли стрічка стане червоною — натисніть «Спрацювало».</p>
+    <select id="chSel"></select>
+    <div class="pf" id="pf"></div>
+    <button class="ok" id="works" style="display:none;width:100%">✓ Стрічка стала червоною — запам'ятати</button>
+    <p class="note">Свій пакет (hex, наприклад <code>7e070503ff000010ef</code>):</p>
+    <div class="row" style="margin-top:6px"><input type="text" id="raw" placeholder="hex-байти"><button id="rawGo" style="flex:none">Надіслати</button></div>
+    <p class="note">Лог (його можна переслати Claude для підбору команд):</p>
+    <div id="log"></div>
+    <div class="row" style="margin-top:8px"><button id="copyLog">Копіювати лог</button><button id="forget">Забути профіль</button></div>
+  </div>
+</section>
+</main>
+
+<nav id="nav">
+  <button data-t="color" class="act"><span>🎨</span>Колір</button>
+  <button data-t="fx"><span>✨</span>Ефекти</button>
+  <button data-t="fav"><span>★</span>Обране</button>
+  <button data-t="link"><span>🔗</span>Зв'язок</button>
+</nav>
+<div id="toast"></div>
+
+<script>
+/* ---------- збереження (пам'ять останнього вибору) ---------- */
+const KEY='led-ctl-v1';
+const def={on:true,h:340,s:.77,br:100,mode:null,speed:50,favs:[],prof:null,svc:null,chr:null,devName:null};
+let S=Object.assign({},def);
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+let st=null;function save(){clearTimeout(st);st=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},150)}
+const $=id=>document.getElementById(id);
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('s');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('s'),2200)}
+
+/* ---------- колір ---------- */
+function hsv2rgb(h,s,v){const f=n=>{const k=(n+h/60)%6;return v-v*s*Math.max(0,Math.min(k,4-k,1))};return[f(5),f(3),f(1)].map(x=>Math.round(x*255))}
+const rgb=()=>hsv2rgb(S.h,S.s,1);
+const hex=a=>'#'+a.map(x=>x.toString(16).padStart(2,'0')).join('');
+
+/* ---------- протоколи (НЕ перевірені — їх і підбирає діагностика) ---------- */
+const PROF={
+ sp110e:{name:'Профіль A · 4 байти (FFE0/FFE1)',hint:['ffe1','ffe0'],spMax:255,
+  color:(r,g,b)=>[r,g,b,0x1e],bright:p=>[Math.round(p*2.55),0,0,0x2a],mode:m=>[m,0,0,0x2c],speed:v=>[v,0,0,0x03]},
+ elk:{name:'Профіль B · 9 байт 7E…EF (FFF0/FFF3)',hint:['fff3','fff0'],spMax:100,
+  color:(r,g,b)=>[0x7e,7,5,3,r,g,b,0x10,0xef],bright:p=>[0x7e,4,1,p,1,0xff,0xff,0,0xef],mode:m=>[0x7e,5,3,0x7f+m,6,0xff,0,0xef],speed:v=>[0x7e,4,2,v,0xff,0xff,0xff,0,0xef]}
+};
+
+/* ---------- Bluetooth ---------- */
+const u16=n=>`0000${n.toString(16).padStart(4,'0')}-0000-1000-8000-00805f9b34fb`;
+const OPT=[0xfff0,0xffe0,0xffd0,0xffb0,0xae00,0x1800,0x180a].map(u16);
+let dev=null,chars=[],ch=null,connected=false;
+const logEl=$('log');
+function log(m){logEl.textContent+=m+'\n';logEl.scrollTop=logEl.scrollHeight}
+const hx=a=>a.map(x=>x.toString(16).padStart(2,'0')).join(' ');
+
+function setStatus(){
+ const c=$('chip');c.className='chip';
+ if(connected&&S.prof){c.classList.add('on');$('chipT').textContent=(S.devName||'Стрічка')+' · готово'}
+ else if(connected){c.classList.add('demo');$('chipT').textContent='Підключено · оберіть протокол'}
+ else{c.classList.add('demo');$('chipT').textContent='Демо-режим'}
+ $('devName').textContent=S.devName||'—';
+ $('profNow').textContent=S.prof?PROF[S.prof].name.split(' · ')[0]:'не обрано';
+ $('diag').style.display='block';
+}
+
+let q=[],pumping=false;
+function tx(kind,bytes){
+ const i=q.findIndex(x=>x.kind===kind);
+ if(i>=0&&kind!=='seq')q[i].bytes=bytes;else q.push({kind,bytes});
+ pump();
+}
+async function pump(){
+ if(pumping)return;pumping=true;
+ while(q.length){
+  const {bytes}=q.shift();
+  if(!(connected&&ch)){continue}
+  try{
+   const d=new Uint8Array(bytes);
+   if(ch.writeValueWithoutResponse)await ch.writeValueWithoutResponse(d);else await ch.writeValue(d);
+   log('→ '+hx(bytes));
+  }catch(e){log('✗ '+e.message)}
+  await new Promise(r=>setTimeout(r,30));
+ }
+ pumping=false;
+}
+const P=()=>S.prof?PROF[S.prof]:null;
+function sendColor(){const p=P();if(!p)return;const [r,g,b]=S.on?rgb():[0,0,0];tx('color',p.color(r,g,b))}
+function sendBright(){const p=P();if(p)tx('br',p.bright(S.br))}
+function sendMode(){const p=P();if(p&&S.mode!=null)tx('mode',p.mode(S.mode))}
+function sendSpeed(){const p=P();if(p)tx('sp',p.speed(Math.max(1,Math.round(S.speed/100*p.spMax))))}
+function applyAll(){ // відновлення останнього вибору
+ sendBright();
+ if(!S.on){sendColor();return}
+ if(S.mode!=null){sendMode();sendSpeed()}else sendColor();
+}
+
+async function attach(d){
+ dev=d;S.devName=d.name||'Стрічка';
+ d.addEventListener('gattserverdisconnected',()=>{connected=false;ch=null;setStatus();toast('Зв\'язок втрачено')});
+ log('Підключаюсь до '+S.devName+'…');
+ const server=await d.gatt.connect();
+ log('GATT підключено, шукаю сервіси…');
+ chars=[];
+ let svcs=[];
+ try{svcs=await server.getPrimaryServices()}catch(e){log('✗ сервіси: '+e.name+' '+e.message)}
+ for(const s of svcs){
+  log('сервіс '+s.uuid);
+  try{for(const c of await s.getCharacteristics()){
+   const pr=Object.keys(c.properties).filter(k=>c.properties[k]).join(',');
+   log('  '+c.uuid+' ['+pr+']');
+   if(c.properties.write||c.properties.writeWithoutResponse)chars.push({s,c});
+  }}catch(e){log('✗ характеристики: '+e.message)}
+ }
+ if(!chars.length){
+  $('connNote').textContent='Підключено, але канал запису не знайдено. Потрібен UUID сервісу стрічки: дізнайтесь його в nRF Connect, впишіть нижче й підключіться знову.';
+  toast('Канал запису не знайдено');
+ }
+ log('Підключено до '+S.devName+'; каналів запису: '+chars.length);
+ const sel=$('chSel');sel.innerHTML='';
+ chars.forEach((x,i)=>{const o=document.createElement('option');o.value=i;o.textContent=`${x.s.uuid.slice(4,8)} / ${x.c.uuid.slice(4,8)}`;sel.appendChild(o)});
+ let idx=chars.findIndex(x=>x.c.uuid===S.chr&&x.s.uuid===S.svc);
+ if(idx<0){idx=chars.findIndex(x=>['ffe1','fff3','ffd1','ffb1'].includes(x.c.uuid.slice(4,8)));if(idx<0)idx=0}
+ sel.value=idx;ch=chars[idx]?.c||null;connected=true;
+ setStatus();save();
+ if(S.prof&&ch){applyAll();toast('Останній вибір відновлено')}
+ else go('link');
+}
+async function connect(byName){
+ if(!navigator.bluetooth){$('connNote').textContent='Цей браузер не підтримує Bluetooth. На iPhone відкрийте сторінку в Bluefy.';toast('Немає Bluetooth у браузері');return}
+ try{
+  let cu=$('custUuid').value.trim().toLowerCase();S.cu=cu;save();
+  const opt=OPT.slice();
+  if(/^[0-9a-f]{4}$/.test(cu))opt.push(u16(parseInt(cu,16)));
+  else if(/^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(cu))opt.push(cu);
+  log('Відкриваю вибір пристрою ('+(byName===true?'за назвою GATT':'усі пристрої')+')');
+  const d=await navigator.bluetooth.requestDevice(byName===true?{filters:[{namePrefix:'GATT'},{services:[u16(0xfff0)]}],optionalServices:opt}:{acceptAllDevices:true,optionalServices:opt});
+  log('Обрано: '+(d.name||'(без назви)'));
+  await attach(d);
+ }catch(e){
+  log('✗ '+e.name+': '+e.message);toast(e.name==='NotFoundError'?'Вибір скасовано':'Помилка: '+e.message);
+  $('connNote').textContent=(e.name==='SecurityError'||/permission|policy/i.test(e.message))
+   ?'Bluetooth заблоковано у цьому вікні. Відкрийте сторінку напряму в Bluefy, не всередині іншого застосунку.'
+   :'Не вдалося підключитись: '+e.message;
+ }
+}
+async function autoReconnect(){
+ try{
+  if(!navigator.bluetooth?.getDevices||!S.devName)return;
+  const ds=await navigator.bluetooth.getDevices();
+  const d=ds.find(x=>x.name===S.devName);
+  if(d)await attach(d);
+ }catch(e){}
+}
+
+/* ---------- діагностика ---------- */
+let trial=null;
+function buildPF(){
+ const box=$('pf');box.innerHTML='';
+ Object.entries(PROF).forEach(([k,p])=>{
+  const b=document.createElement('button');b.textContent='Спробувати: '+p.name;
+  b.onclick=()=>{trial=k;const [r,g,b2]=[255,0,0];
+   tx('t',p.bright(100));tx('seq',p.color(r,g,b2));log('Тест '+k);
+   $('works').style.display='block'};
+  box.appendChild(b);
+ });
+}
+$('chSel').onchange=e=>{const x=chars[+e.target.value];ch=x.c;S.chr=x.c.uuid;S.svc=x.s.uuid;save();log('Канал: '+x.c.uuid)};
+$('works').onclick=()=>{
+ if(!trial)return;S.prof=trial;const x=chars[+$('chSel').value];S.chr=x.c.uuid;S.svc=x.s.uuid;
+ save();setStatus();$('works').style.display='none';toast('Протокол збережено');applyAll();go('color');
+};
+$('forget').onclick=()=>{S.prof=null;S.chr=null;S.svc=null;save();setStatus();toast('Профіль скинуто')};
+$('rawGo').onclick=()=>{
+ const t=$('raw').value.replace(/[^0-9a-f]/gi,'');if(t.length<2||t.length%2){toast('Некоректний hex');return}
+ tx('seq',t.match(/../g).map(h=>parseInt(h,16)));
+};
+$('copyLog').onclick=async()=>{try{await navigator.clipboard.writeText(logEl.textContent);toast('Скопійовано')}catch(e){toast('Виділіть лог вручну')}};
+$('conn').onclick=()=>connect(true);$('connAll').onclick=()=>connect(false);
+
+/* ---------- UI: колір ---------- */
+const cv=$('wheel'),cx=cv.getContext('2d'),R=cv.width/2;
+function drawWheel(){
+ const img=cx.createImageData(cv.width,cv.height);
+ for(let y=0;y<cv.height;y++)for(let x=0;x<cv.width;x++){
+  const dx=x-R,dy=y-R,d=Math.hypot(dx,dy),i=(y*cv.width+x)*4;
+  if(d>R-1){img.data[i+3]=0;continue}
+  let h=Math.atan2(dy,dx)*180/Math.PI;if(h<0)h+=360;
+  const c=hsv2rgb(h,d/R,1);img.data.set([c[0],c[1],c[2],255],i);
+ }
+ cx.putImageData(img,0,0);
+}
+function drawKnob(){drawWheel();
+ const a=S.h*Math.PI/180,r=S.s*R,x=R+Math.cos(a)*r,y=R+Math.sin(a)*r;
+ cx.beginPath();cx.arc(x,y,20,0,7);cx.lineWidth=6;cx.strokeStyle='#fff';cx.shadowColor='#0008';cx.shadowBlur=10;cx.stroke();cx.shadowBlur=0;
+ cx.beginPath();cx.arc(x,y,14,0,7);cx.fillStyle=hex(rgb());cx.fill();
+}
+let drag=false;
+function pick(e){
+ const b=cv.getBoundingClientRect(),k=cv.width/b.width;
+ const x=(e.clientX-b.left)*k-R,y=(e.clientY-b.top)*k-R;
+ let h=Math.atan2(y,x)*180/Math.PI;if(h<0)h+=360;
+ S.h=h;S.s=Math.min(1,Math.hypot(x,y)/R);S.mode=null;S.on=true;
+ refresh();sendColor();save();
+}
+cv.addEventListener('pointerdown',e=>{drag=true;cv.setPointerCapture(e.pointerId);pick(e)});
+cv.addEventListener('pointermove',e=>{if(drag)pick(e)});
+cv.addEventListener('pointerup',()=>drag=false);
+$('br').oninput=e=>{S.br=+e.target.value;$('bv').textContent=S.br+'%';sendBright();save();refresh(true)};
+const QC=[[255,0,0],[255,110,0],[255,215,0],[0,220,70],[0,200,255],[0,70,255],[140,0,255],[255,0,200],[255,255,255],[255,60,90],[0,255,200],[255,170,120]];
+QC.forEach(c=>{const b=document.createElement('button');b.style.background=hex(c);
+ b.onclick=()=>setRGB(c);$('sw').appendChild(b)});
+function rgb2hs(c){const [r,g,b]=c.map(x=>x/255),mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;
+ let h=0;if(d){h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360}return[h,mx?d/mx:0]}
+function setRGB(c){[S.h,S.s]=rgb2hs(c);S.mode=null;S.on=true;refresh();sendColor();save()}
+$('warm').onclick=()=>setRGB([255,147,41]);$('cool').onclick=()=>setRGB([201,226,255]);
+
+/* ---------- UI: ефекти ---------- */
+const NFX=60;
+for(let i=1;i<=NFX;i++){const b=document.createElement('button');b.textContent=i;b.dataset.i=i;b.onclick=()=>setFx(i);$('fxg').appendChild(b)}
+function setFx(i){S.mode=Math.max(1,Math.min(NFX,i));S.on=true;sendMode();sendSpeed();refresh();save()}
+$('fxp').onclick=()=>setFx((S.mode||1)-1);$('fxx').onclick=()=>setFx((S.mode||0)+1);
+$('sp').oninput=e=>{S.speed=+e.target.value;$('sv').textContent=S.speed+'%';sendSpeed();save()};
+$('fxStatic').onclick=()=>{S.mode=null;sendColor();refresh();save()};
+
+/* ---------- живлення ---------- */
+$('pw').onclick=()=>{S.on=!S.on;if(S.on)applyAll();else sendColor();refresh();save()};
+
+/* ---------- обране ---------- */
+function addFav(f){S.favs.unshift(f);S.favs=S.favs.slice(0,30);save();renderFavs();toast('Додано в обране ★')}
+$('saveFav').onclick=()=>addFav({t:'c',h:S.h,s:S.s,br:S.br});
+$('saveFx').onclick=()=>addFav({t:'m',m:S.mode||1,sp:S.speed});
+function renderFavs(){
+ const box=$('favs');box.innerHTML='';$('favEmpty').style.display=S.favs.length?'none':'block';
+ S.favs.forEach((f,i)=>{
+  const d=document.createElement('div');d.className='fav';
+  const c=f.t==='c'?hex(hsv2rgb(f.h,f.s,1)):'linear-gradient(135deg,#ff3b3b,#ffd23b,#3bff7a,#3bd0ff,#9a3bff)';
+  d.innerHTML=`<div class="dot" style="background:${c}"></div><div class="t">${f.t==='c'?'Колір · '+f.br+'%':'Ефект '+f.m+' · швидкість '+f.sp+'%'}</div>`;
+  const ap=document.createElement('button');ap.textContent='Увімкнути';
+  ap.onclick=()=>{S.on=true;if(f.t==='c'){S.h=f.h;S.s=f.s;S.br=f.br;S.mode=null;sendBright();sendColor()}else{S.speed=f.sp;setFx(f.m);return}refresh();save()};
+  const dl=document.createElement('button');dl.textContent='✕';
+  dl.onclick=()=>{S.favs.splice(i,1);save();renderFavs()};
+  d.append(ap,dl);box.appendChild(d);
+ });
+}
+
+/* ---------- відображення ---------- */
+const strip=$('strip');for(let i=0;i<24;i++){const b=document.createElement('b');b.style.setProperty('--i',i);strip.appendChild(b)}
+function refresh(light){
+ const c=hex(rgb());document.documentElement.style.setProperty('--c',c);
+ $('pw').classList.toggle('on',S.on);
+ strip.className=(S.on?'':'off ')+(S.on&&S.mode!=null?'fx':'');
+ strip.style.opacity=.35+S.br/100*.65;
+ $('br').style.setProperty('--tr',`linear-gradient(90deg,#2a2f45,${c})`);
+ if(light)return;
+ $('br').value=S.br;$('bv').textContent=S.br+'%';$('sp').value=S.speed;$('sv').textContent=S.speed+'%';
+ $('fxn').textContent=S.mode||'—';
+ document.querySelectorAll('#fxg button').forEach(b=>b.classList.toggle('sel',+b.dataset.i===S.mode));
+ drawKnob();
+}
+function go(t){
+ document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('act',e.id==='t-'+t));
+ document.querySelectorAll('#nav button').forEach(e=>e.classList.toggle('act',e.dataset.t===t));
+ document.querySelector('main').scrollTop=0;
+}
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>go(b.dataset.t));
+
+$('custUuid').value=S.cu||'';
+buildPF();renderFavs();refresh();setStatus();autoReconnect();
+</script>
+</body>
+</html>
