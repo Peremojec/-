@@ -58,6 +58,12 @@ select,input[type=text]{width:100%;background:var(--card2);color:var(--tx);borde
 .note{font-size:12.5px;color:var(--mut);line-height:1.45;margin:6px 0 0}
 .big{width:100%;background:var(--acc);font-weight:600;padding:15px}
 .ok{background:var(--ok)!important;color:#05140d;font-weight:600}
+
+.fxc{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);border-radius:18px;padding:14px;margin-bottom:10px;border:2px solid transparent}
+.fxc.sel{border-color:var(--acc)}
+.fxt{flex:1;display:flex;flex-direction:column;gap:3px}.fxt b{font-size:16px}.fxt span{font-size:12px;color:var(--mut);line-height:1.35}
+.fxb{width:78px;height:36px;border-radius:12px;flex:none;background:#222}
+details summary{cursor:pointer;font-size:14px;color:var(--mut)}
 #toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:#222741;padding:10px 16px;border-radius:99px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;z-index:9}
 #toast.s{opacity:1;transform:translate(-50%,0)}
 </style>
@@ -88,13 +94,15 @@ select,input[type=text]{width:100%;background:var(--card2);color:var(--tx);borde
 
 <section class="tab" id="t-fx">
   <div class="card">
-    <div class="fxnav"><button id="fxp">◀</button><div class="n"><span id="fxn">1</span><small>номер ефекту</small></div><button id="fxx">▶</button></div>
     <div class="lbl"><span>Швидкість</span><span id="sv">50%</span></div>
     <input type="range" id="sp" min="1" max="100" value="50">
-    <p class="note">Назви ефектів контролер не повідомляє — тому номери. Знайшли гарний — додайте ★ в обране.</p>
+    <p class="note">Ефекти рахує застосунок і кілька разів на секунду передає стрічці колір. Тому вони працюють, поки застосунок відкритий і екран увімкнений.</p>
   </div>
-  <div class="card"><div class="grid" id="fxg"></div></div>
-  <div class="row"><button id="fxStatic">Повернути статичний колір</button><button id="saveFx">★ В обране</button></div>
+  <div id="fxl"></div>
+  <div class="row"><button id="fxStatic">■ Зупинити ефект</button><button id="saveFx">★ В обране</button></div>
+  <details class="card" style="margin-top:14px"><summary>Вбудовані ефекти контролера (експериментально)</summary>
+    <div class="grid" id="fxg" style="margin-top:12px"></div>
+    <p class="note">Це ефекти самого контролера. Назв і порядку вони не повідомляють, тому тут лише номери.</p></details>
 </section>
 
 <section class="tab" id="t-fav">
@@ -112,7 +120,6 @@ select,input[type=text]{width:100%;background:var(--card2);color:var(--tx);borde
   </div>
   <div class="card" id="diag" style="display:none">
     <div class="lbl"><span>Налаштування протоколу</span><span id="profNow">не обрано</span></div>
-    <div class="row" style="margin-bottom:12px"><input type="text" id="cnt" inputmode="numeric" placeholder="Кількість діодів (8–300)"><button id="cntGo" style="flex:none">Задати</button></div>
     <p class="note" style="margin:0 0 8px">Контролер без документації, тому протокол підбираємо тестом. Оберіть канал запису й пробуйте профілі: коли стрічка стане червоною — натисніть «Спрацювало».</p>
     <select id="chSel"></select>
     <div class="pf" id="pf"></div>
@@ -137,7 +144,7 @@ select,input[type=text]{width:100%;background:var(--card2);color:var(--tx);borde
 <script>
 /* ---------- збереження (пам'ять останнього вибору) ---------- */
 const KEY='led-ctl-v1';
-const def={on:true,h:340,s:.77,br:100,mode:null,speed:50,favs:[],prof:null,svc:null,chr:null,devName:null};
+const def={on:true,h:340,s:.77,br:100,mode:null,fx:null,speed:50,favs:[],prof:null,svc:null,chr:null,devName:null};
 let S=Object.assign({},def);
 try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
 let st=null;function save(){clearTimeout(st);st=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},150)}
@@ -153,6 +160,7 @@ const hex=a=>'#'+a.map(x=>x.toString(16).padStart(2,'0')).join('');
 const PROF={
  mrstar:{name:'MR Star (знайдений протокол) · BC…55',hint:['fff3'],spMax:100,
   power:on=>[0xbc,1,1,on?1:0,0x55],
+  hs:(h,s)=>{const H=Math.round(((h%360)+360)%360),Sa=Math.round(Math.min(1,Math.max(0,s))*1000);return[0xbc,4,6,H>>8,H&255,Sa>>8,Sa&255,0,0,0x55]},
   color:(r,g,b)=>{const [h,s]=rgb2hs([r,g,b]);const H=Math.round(h)%361,Sa=Math.round(s*1000);return[0xbc,4,6,H>>8,H&255,Sa>>8,Sa&255,0,0,0x55]},
   bright:p=>{const v=Math.round(p/100*1024);return[0xbc,5,6,v>>8,v&255,0,0,0,0,0x55]},
   mode:m=>[0xbc,6,2,m>>8,m&255,0x55],speed:v=>[0xbc,8,1,v,0x55],
@@ -210,12 +218,13 @@ function sendSpeed(){const p=P();if(p)tx('sp',p.speed(Math.max(1,Math.round(S.sp
 function applyAll(){ // відновлення останнього вибору
  sendPower();sendBright();
  if(!S.on){sendColor();return}
+ if(S.fx){startFx(S.fx);return}
  if(S.mode!=null){sendMode();sendSpeed()}else sendColor();
 }
 
 async function attach(d){
  dev=d;S.devName=d.name||'Стрічка';
- d.addEventListener('gattserverdisconnected',()=>{connected=false;ch=null;setStatus();toast('Зв\'язок втрачено')});
+ d.addEventListener('gattserverdisconnected',()=>{connected=false;ch=null;stopFx();setStatus();toast('Зв\'язок втрачено')});
  log('Підключаюсь до '+S.devName+'…');
  const server=await d.gatt.connect();
  log('GATT підключено, шукаю сервіси…');
@@ -289,11 +298,6 @@ $('works').onclick=()=>{
  if(!trial)return;S.prof=trial;const x=chars[+$('chSel').value];S.chr=x.c.uuid;S.svc=x.s.uuid;
  save();setStatus();$('works').style.display='none';toast('Протокол збережено');applyAll();go('color');
 };
-$('cnt').value=S.count||'';
-$('cntGo').onclick=()=>{const n=parseInt($('cnt').value,10),p=P();
- if(!p||!p.count){toast('Для цього протоколу не підтримується');return}
- if(!(n>=8&&n<=300)){toast('Введіть число від 8 до 300');return}
- S.count=n;save();tx('seq',p.count(n));toast('Кількість діодів: '+n)};
 $('forget').onclick=()=>{S.prof=null;S.chr=null;S.svc=null;save();setStatus();toast('Профіль скинуто')};
 $('rawGo').onclick=()=>{
  const t=$('raw').value.replace(/[^0-9a-f]/gi,'');if(t.length<2||t.length%2){toast('Некоректний hex');return}
@@ -324,7 +328,7 @@ function pick(e){
  const b=cv.getBoundingClientRect(),k=cv.width/b.width;
  const x=(e.clientX-b.left)*k-R,y=(e.clientY-b.top)*k-R;
  let h=Math.atan2(y,x)*180/Math.PI;if(h<0)h+=360;
- S.h=h;S.s=Math.min(1,Math.hypot(x,y)/R);S.mode=null;S.on=true;
+ S.h=h;S.s=Math.min(1,Math.hypot(x,y)/R);S.mode=null;S.fx=null;stopFx();S.on=true;
  refresh();sendColor();save();
 }
 cv.addEventListener('pointerdown',e=>{drag=true;cv.setPointerCapture(e.pointerId);pick(e)});
@@ -336,32 +340,87 @@ QC.forEach(c=>{const b=document.createElement('button');b.style.background=hex(c
  b.onclick=()=>setRGB(c);$('sw').appendChild(b)});
 function rgb2hs(c){const [r,g,b]=c.map(x=>x/255),mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;
  let h=0;if(d){h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360}return[h,mx?d/mx:0]}
-function setRGB(c){[S.h,S.s]=rgb2hs(c);S.mode=null;S.on=true;refresh();sendColor();save()}
+function setRGB(c){[S.h,S.s]=rgb2hs(c);S.mode=null;S.fx=null;stopFx();S.on=true;refresh();sendColor();save()}
 $('warm').onclick=()=>setRGB([255,147,41]);$('cool').onclick=()=>setRGB([201,226,255]);
 
-/* ---------- UI: ефекти ---------- */
+const cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const hash=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)};
+const nz=(t,a,b)=>(Math.sin(t*a)+Math.sin(t*b+1.7)+Math.sin(t*(a+b)*.37+3.1))/3;
+const bump=x=>Math.exp(-(x*x)/(2*.05*.05));
+const sw=(t,per,ph=0)=>.5-.5*Math.cos((t/per+ph)*Math.PI*2);
+const FX=[
+ {id:'rainbow',name:'Веселка',d:'Плавно проходить усі кольори',f:t=>({h:(t*50)%360,s:1})},
+ {id:'breathe',name:'Дихання',d:'М’яко світлішає й гасне. Вибраний колір',f:t=>({h:S.h,s:S.s,v:.05+.95*sw(t,4)})},
+ {id:'pulse',name:'Пульс',d:'Подвійне биття серця. Вибраний колір',f:t=>{const p=t%1.3;return{h:S.h,s:S.s,v:.1+.9*Math.max(bump(p-.1),.65*bump(p-.38))}}},
+ {id:'candle',name:'Свічка',d:'Тепле мерехтіння полум’я',f:t=>{const n=nz(t,9,17);return{h:26+7*n,s:1,v:cl(.62+.38*n+.16*(hash(Math.floor(t*14))-.5),.2,1)}}},
+ {id:'fire',name:'Вогонь',d:'Різкіше полум’я від червоного до жовтого',f:t=>{const n=nz(t,6,11),m=nz(t+9,8,15);return{h:cl(16+16*n,0,40),s:1,v:cl(.55+.5*m,.15,1)}}},
+ {id:'sunset',name:'Захід сонця',d:'Від малинового до золотого й назад',f:t=>{const p=sw(t,14);return{h:(345+p*60)%360,s:1,v:.65+.35*p}}},
+ {id:'ocean',name:'Океан',d:'Хвилі бірюзового й синього',f:t=>({h:175+45*sw(t,8),s:.85+.15*Math.sin(t),v:.6+.4*sw(t,5,.2)})},
+ {id:'aurora',name:'Сяйво',d:'Повільні зелені, бірюзові й фіолетові переливи',f:t=>({h:110+170*sw(t,16),s:.9,v:.55+.45*sw(t,6)})},
+ {id:'disco',name:'Диско',d:'Різкі зміни кольору в ритм',f:t=>({h:hash(Math.floor(t*2.5))*360,s:1})},
+ {id:'police',name:'Поліція',d:'Червоні й сині спалахи',f:t=>{const k=Math.floor(t*6)%8;return{h:k<4?0:240,s:1,v:k%2===0?1:0}}}
+];
+
+let fxClock=0,fxPrev=performance.now(),fxTimer=null,fxLastPkt='',fxLastB=-1;
+const spK=()=>.25+S.speed/100*2.75;
+function sendFrame(fr){
+ const p=P();if(!p||!connected||!ch)return;
+ const v=fr.v==null?1:fr.v;let pk;
+ if(p.hs)pk=p.hs(fr.h,fr.s);
+ else{const c=hsv2rgb(((fr.h%360)+360)%360,fr.s,Math.max(v,0)*S.br/100);pk=p.color(c[0],c[1],c[2])}
+ const key=pk.join(',');if(key!==fxLastPkt){fxLastPkt=key;tx('fx',pk)}
+ if(p.hs&&fr.v!=null){const bb=Math.round(S.br*v);if(bb!==fxLastB){fxLastB=bb;tx('fxb',p.bright(bb))}}
+}
+function stopFx(){clearInterval(fxTimer);fxTimer=null;q=q.filter(x=>x.kind!=='fx'&&x.kind!=='fxb')}
+function startFx(id){
+ const e=FX.find(x=>x.id===id);if(!e)return;
+ stopFx();S.fx=id;S.mode=null;S.on=true;fxLastPkt='';fxLastB=-1;
+ sendBright();
+ fxTimer=setInterval(()=>{if(S.on&&S.fx===id)sendFrame(e.f(fxClock))},90);
+}
+function setHw(i){S.fx=null;stopFx();S.mode=Math.max(1,Math.min(NFX,i));S.on=true;sendMode();sendSpeed();refresh();save()}
 const NFX=117;
-for(let i=1;i<=NFX;i++){const b=document.createElement('button');b.textContent=i;b.dataset.i=i;b.onclick=()=>setFx(i);$('fxg').appendChild(b)}
-function setFx(i){S.mode=Math.max(1,Math.min(NFX,i));S.on=true;sendMode();sendSpeed();refresh();save()}
-$('fxp').onclick=()=>setFx((S.mode||1)-1);$('fxx').onclick=()=>setFx((S.mode||0)+1);
-$('sp').oninput=e=>{S.speed=+e.target.value;$('sv').textContent=S.speed+'%';sendSpeed();save()};
-$('fxStatic').onclick=()=>{S.mode=null;sendColor();refresh();save()};
+for(let i=1;i<=NFX;i++){const b=document.createElement('button');b.textContent=i;b.dataset.i=i;b.onclick=()=>setHw(i);$('fxg').appendChild(b)}
+FX.forEach(e=>{
+ const b=document.createElement('button');b.className='fxc';
+ b.innerHTML='<div class="fxt"><b>'+e.name+'</b><span>'+e.d+'</span></div><i class="fxb"></i>';
+ e.bar=b.querySelector('i');e.el=b;
+ b.onclick=()=>{startFx(e.id);refresh();save()};
+ $('fxl').appendChild(b);
+});
+function fxCol(fr){const v=fr.v==null?1:fr.v;return hex(hsv2rgb(((fr.h%360)+360)%360,fr.s,.1+.9*v))}
+function loop(now){
+ fxClock+=Math.min(.25,(now-fxPrev)/1000)*spK();fxPrev=now;
+ if($('t-fx').classList.contains('act'))FX.forEach(e=>{const c=fxCol(e.f(fxClock));e.bar.style.background=c;e.bar.style.boxShadow='0 0 14px '+c+'88'});
+ if(S.fx&&S.on){const e=FX.find(x=>x.id===S.fx);if(e)document.documentElement.style.setProperty('--c',fxCol(e.f(fxClock)))}
+ requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+$('sp').oninput=e=>{S.speed=+e.target.value;$('sv').textContent=S.speed+'%';if(S.mode!=null)sendSpeed();save()};
+$('fxStatic').onclick=()=>{S.fx=null;S.mode=null;stopFx();sendBright();sendColor();refresh();save()};
 
 /* ---------- живлення ---------- */
-$('pw').onclick=()=>{S.on=!S.on;if(S.on)applyAll();else{sendPower();sendColor()}refresh();save()};
+$('pw').onclick=()=>{S.on=!S.on;if(S.on)applyAll();else{stopFx();sendPower();sendColor()}refresh();save()};
 
 /* ---------- обране ---------- */
 function addFav(f){S.favs.unshift(f);S.favs=S.favs.slice(0,30);save();renderFavs();toast('Додано в обране ★')}
 $('saveFav').onclick=()=>addFav({t:'c',h:S.h,s:S.s,br:S.br});
-$('saveFx').onclick=()=>addFav({t:'m',m:S.mode||1,sp:S.speed});
+$('saveFx').onclick=()=>{if(S.fx)addFav({t:'f',id:S.fx,sp:S.speed});else if(S.mode!=null)addFav({t:'m',m:S.mode,sp:S.speed});else toast('Спершу оберіть ефект')};
 function renderFavs(){
  const box=$('favs');box.innerHTML='';$('favEmpty').style.display=S.favs.length?'none':'block';
  S.favs.forEach((f,i)=>{
   const d=document.createElement('div');d.className='fav';
+  const fe=f.t==='f'?FX.find(x=>x.id===f.id):null;
+  if(f.t==='f'&&!fe)return;
   const c=f.t==='c'?hex(hsv2rgb(f.h,f.s,1)):'linear-gradient(135deg,#ff3b3b,#ffd23b,#3bff7a,#3bd0ff,#9a3bff)';
-  d.innerHTML=`<div class="dot" style="background:${c}"></div><div class="t">${f.t==='c'?'Колір · '+f.br+'%':'Ефект '+f.m+' · швидкість '+f.sp+'%'}</div>`;
+  const label=f.t==='c'?'Колір · '+f.br+'%':f.t==='f'?'Ефект «'+fe.name+'» · швидкість '+f.sp+'%':'Вбудований ефект '+f.m+' · швидкість '+f.sp+'%';
+  d.innerHTML='<div class="dot" style="background:'+c+'"></div><div class="t">'+label+'</div>';
   const ap=document.createElement('button');ap.textContent='Увімкнути';
-  ap.onclick=()=>{S.on=true;if(f.t==='c'){S.h=f.h;S.s=f.s;S.br=f.br;S.mode=null;sendBright();sendColor()}else{S.speed=f.sp;setFx(f.m);return}refresh();save()};
+  ap.onclick=()=>{S.on=true;
+   if(f.t==='c'){S.h=f.h;S.s=f.s;S.br=f.br;S.mode=null;S.fx=null;stopFx();sendBright();sendColor()}
+   else if(f.t==='f'){S.speed=f.sp;startFx(f.id)}
+   else{S.speed=f.sp;setHw(f.m);return}
+   refresh();save()};
   const dl=document.createElement('button');dl.textContent='✕';
   dl.onclick=()=>{S.favs.splice(i,1);save();renderFavs()};
   d.append(ap,dl);box.appendChild(d);
@@ -378,7 +437,7 @@ function refresh(light){
  $('br').style.setProperty('--tr',`linear-gradient(90deg,#2a2f45,${c})`);
  if(light)return;
  $('br').value=S.br;$('bv').textContent=S.br+'%';$('sp').value=S.speed;$('sv').textContent=S.speed+'%';
- $('fxn').textContent=S.mode||'—';
+ FX.forEach(e=>e.el.classList.toggle('sel',S.fx===e.id));
  document.querySelectorAll('#fxg button').forEach(b=>b.classList.toggle('sel',+b.dataset.i===S.mode));
  drawKnob();
 }
